@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -73,6 +74,7 @@ async function execSql(sql) {
 }
 
 export async function initDb() {
+  if (pool || embedded) return;
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (databaseUrl) {
     kind = 'postgres';
@@ -82,7 +84,10 @@ export async function initDb() {
     });
   } else {
     kind = 'pglite';
-    const dataDir = process.env.DATA_DIR || path.join(serverDir, 'data');
+    const fallbackDir = process.env.VERCEL
+      ? path.join(os.tmpdir(), 'marlow-pglite')
+      : path.join(serverDir, 'data');
+    const dataDir = process.env.DATA_DIR || fallbackDir;
     fs.mkdirSync(dataDir, { recursive: true });
     embedded = new PGlite(dataDir);
     await embedded.waitReady;

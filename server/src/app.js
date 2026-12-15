@@ -16,7 +16,8 @@ import {
   canGuestCancel,
   priceStay,
 } from './dates.js';
-import { databaseKind, query, withTransaction } from './db.js';
+import { databaseKind, initDb, query, withTransaction } from './db.js';
+import { seedIfEmpty } from './seed.js';
 import {
   HttpError,
   asyncHandler,
@@ -133,8 +134,24 @@ export function createApp() {
     ? { origin: originEnv.split(',').map((o) => o.trim()).filter(Boolean) }
     : { origin: true };
 
+  let readyPromise = null;
+  const ensureReady = asyncHandler(async (_req, _res, next) => {
+    if (!readyPromise) {
+      readyPromise = (async () => {
+        await initDb();
+        await seedIfEmpty();
+      })().catch((error) => {
+        readyPromise = null;
+        throw error;
+      });
+    }
+    await readyPromise;
+    next();
+  });
+
   app.use(cors(corsOptions));
   app.use(express.json({ limit: '1mb' }));
+  app.use('/api', ensureReady);
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, database: databaseKind() });
@@ -962,14 +979,16 @@ export function createApp() {
     }),
   );
 
-  // Serve built client in production if present
-  const srcDir = path.dirname(fileURLToPath(import.meta.url));
-  const clientDist = path.resolve(srcDir, '../../client/dist');
-  if (fs.existsSync(clientDist)) {
-    app.use(express.static(clientDist));
-    app.get(/^(?!\/api).*/, (_req, res) => {
-      res.sendFile(path.join(clientDist, 'index.html'));
-    });
+  // Serve built client in standalone local/self-hosted production if present
+  if (!process.env.VERCEL) {
+    const srcDir = path.dirname(fileURLToPath(import.meta.url));
+    const clientDist = path.resolve(srcDir, '../../client/dist');
+    if (fs.existsSync(clientDist)) {
+      app.use(express.static(clientDist));
+      app.get(/^(?!\/api).*/, (_req, res) => {
+        res.sendFile(path.join(clientDist, 'index.html'));
+      });
+    }
   }
 
   app.use('/api', (_req, _res, next) => {

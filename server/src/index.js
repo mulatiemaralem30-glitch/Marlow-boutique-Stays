@@ -1,8 +1,11 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import 'dotenv/config';
 import { createApp } from './app.js';
 import { closeDb, databaseKind, initDb } from './db.js';
 import { seedIfEmpty } from './seed.js';
 
+const app = createApp();
 const port = Number(process.env.PORT || 4000);
 
 async function start() {
@@ -12,7 +15,6 @@ async function start() {
     console.log(`Seeded Marlow database with ${seedResult.hotels} boutique hotels.`);
   }
 
-  const app = createApp();
   const server = app.listen(port, () => {
     console.log(`Marlow API listening on http://localhost:${port} (${databaseKind()})`);
   });
@@ -28,7 +30,14 @@ async function start() {
   process.on('SIGTERM', shutdown);
 }
 
-start().catch((error) => {
-  console.error('Failed to start server:', error);
-  process.exit(1);
-});
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun && !process.env.VERCEL) {
+  start().catch((error) => {
+    console.error('Failed to start server:', error);
+    process.exit(1);
+  });
+}
+
+export default app;
